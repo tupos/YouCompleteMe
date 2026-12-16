@@ -91,11 +91,12 @@ class ScrollingBufferRange( object ):
 
 
   def Update( self ) -> bool:
-    if not self._request:
-      # Nothing to update
+    """Process the request and return True when polling can stop."""
+    if self._request is None:
       return True
 
-    assert self.Ready()
+    if not self.Ready():
+      return False
 
     # We're ready to use this response. Clear the request (to avoid repeatedly
     # re-polling).
@@ -104,8 +105,7 @@ class ScrollingBufferRange( object ):
 
     if self._tick != vimsupport.GetBufferChangedTick( self._bufnr ):
       # Buffer has changed, we should ignore the data and retry
-      self.Request( force=True )
-      return False # poll again
+      return not self.Request( force=True )
 
     self._Draw()
     self._rendered_tick = self._tick

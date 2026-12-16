@@ -1197,12 +1197,6 @@ function! s:PollScrollable( scrollable, timer_id ) abort
       continue
     endif
 
-    if !py3eval(
-        \ 'ycm_state.Buffer( int( vim.eval( "buffer_number" ) ) )'
-        \ . '.' . a:scrollable . '.Ready()' )
-      continue
-    endif
-
     if py3eval(
         \ 'ycm_state.Buffer( int( vim.eval( "buffer_number" ) ) )'
         \ . '.' . a:scrollable . '.Update()' )

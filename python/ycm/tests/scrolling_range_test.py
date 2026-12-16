@@ -300,6 +300,10 @@ class ScrollingBufferRangeTest( TestCase ):
     )
 
     replacement_request = scrollable.requests[ 0 ]
+    self.assertFalse( scrollable.Update() )
+    self.assertIs( replacement_request, scrollable._request )
+    self.assertEqual( [], scrollable.drawn_responses )
+
     replacement_request.Complete( { 'viewport': 'final' } )
 
     self.assertTrue( scrollable.Update() )
@@ -307,3 +311,28 @@ class ScrollingBufferRangeTest( TestCase ):
       [ { 'viewport': 'final' } ],
       scrollable.drawn_responses
     )
+
+
+  @patch(
+    'ycm.scrolling_range.vimsupport.RangeVisibleInBuffer',
+    return_value = None
+  )
+  @patch(
+    'ycm.scrolling_range.vimsupport.GetBufferChangedTick',
+    return_value = 2
+  )
+  def test_UpdateStopsPollingWhenRetryHasNoVisibleRange(
+      self,
+      get_buffer_changed_tick: object,
+      range_visible_in_buffer: object ) -> None:
+    scrollable = TrackingScrollingBufferRange( 1 )
+    stale_request = PendingRequest()
+    stale_request.Start()
+    stale_request.Complete( { 'viewport': 'stale' } )
+    scrollable._request = stale_request
+    scrollable._tick = 1
+
+    self.assertTrue( scrollable.Update() )
+    self.assertIsNone( scrollable._request )
+    self.assertEqual( [], scrollable.requests )
+    self.assertEqual( [], scrollable.drawn_responses )
