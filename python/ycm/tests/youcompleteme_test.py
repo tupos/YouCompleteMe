@@ -30,7 +30,6 @@ import os
 import sys
 from hamcrest import ( assert_that, contains_exactly, empty, equal_to,
                        has_entries, is_in, is_not, matches_regexp )
-from concurrent.futures import Future
 from unittest.mock import call, MagicMock, patch
 from unittest import TestCase
 
@@ -1348,51 +1347,6 @@ class YouCompleteMeTest( TestCase ):
         messages_poll.call_args_list,
         contains_exactly( call( 2 ), call( 2 ) )
       )
-
-
-  @YouCompleteMeInstance()
-  @patch( 'vim.call' )
-  @patch( 'vim.async_call' )
-  @patch( 'ycm.client.base_request.BaseRequest.PostDataToHandlerAsync' )
-  def test_YouCompleteMe_MessageCallbackRenewsTheCurrentPoll(
-      self,
-      ycm: YouCompleteMe,
-      post_request: MagicMock,
-      schedule_callback: MagicMock,
-      vim_call: MagicMock
-  ) -> None:
-    buffer = VimBuffer( '/test', filetype = 'rust', number = 1 )
-    first: Future[ object ] = Future()
-    second: Future[ object ] = Future()
-    post_request.side_effect = [ first, second ]
-
-    with MockVimBuffers( [ buffer ], [ buffer ] ):
-      ycm.RegisterMessagePoll( 1 )
-      self.assertTrue( ycm.StartMessagePollCallbacks() )
-      self.assertTrue( ycm.StartMessagePollCallbacks() )
-      post_request.assert_called_once()
-
-      first.set_result( [ {
-        'work_done_progress': {
-          'server': 'rust-analyzer',
-          'connection_generation': 1,
-          'token': 'index',
-          'kind': 'begin',
-          'title': 'Indexing',
-        },
-      } ] )
-      callback, *args = schedule_callback.call_args.args
-      callback( *args )
-      self.assertEqual( 2, post_request.call_count )
-      vim_call.assert_called_once_with(
-        'youcompleteme#ApplyWorkDoneProgress', [ 'Indexing' ] )
-
-      ycm.RebuildMessagePolls( [ 1 ] )
-      second.set_result( True )
-      callback, *args = schedule_callback.call_args.args
-      callback( *args )
-      self.assertEqual( 2, post_request.call_count )
-      vim_call.assert_called_once()
 
 
   @YouCompleteMeInstance()

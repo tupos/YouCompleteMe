@@ -25,7 +25,6 @@ from typing import Any, Protocol
 import vim
 from base64 import b64decode, b64encode
 from hmac import compare_digest
-from http.client import HTTPResponse
 from urllib.parse import urljoin, urlparse, urlencode
 from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
@@ -90,11 +89,9 @@ class BaseRequest:
 
 
   def HandleFuture( self,
-                    future: _ResponseFuture,
-                    display_message: bool = True,
-                    truncate_message: bool = False,
-                    *,
-                    response_is_decoded: bool = False ) -> Any:
+                    future,
+                    display_message = True,
+                    truncate_message = False ):
     """Get the server response from a |future| object and catch any exception
     while doing so. If an exception is raised because of a unknown
     .ycm_extra_conf.py file, load the file or ignore it after asking the user.
@@ -105,8 +102,6 @@ class BaseRequest:
     from this message."""
     try:
       try:
-        if response_is_decoded:
-          return future.result()
         return _JsonFromFuture( future )
       except UnknownExtraConf as e:
         if vimsupport.Confirm( str( e ) ):
@@ -218,12 +213,9 @@ class BaseRequest:
   def PostDataToHandlerAsync(
       data: dict[ str, object ],
       handler: str,
-      timeout: float = _READ_TIMEOUT_SEC,
-      *,
-      decode_response: bool = False
+      timeout: float = _READ_TIMEOUT_SEC
   ) -> _ResponseFuture:
-    return BaseRequest._TalkToHandlerAsync(
-      data, handler, 'POST', timeout, decode_response = decode_response )
+    return BaseRequest._TalkToHandlerAsync( data, handler, 'POST', timeout )
 
 
   # This returns a future! Use HandleFuture to get the value.
@@ -231,16 +223,12 @@ class BaseRequest:
   # |timeout| is num seconds to tolerate no response from server before giving
   # up; see Requests docs for details (we just pass the param along).
   @staticmethod
-  def _TalkToHandlerAsync(
-      data: dict[ str, object ] | str,
-      handler: str,
-      method: str,
-      timeout: float = _READ_TIMEOUT_SEC,
-      payload: dict[ str, object ] | None = None,
-      *,
-      decode_response: bool = False
-  ) -> _ResponseFuture:
-    def _MakeRequest() -> object:
+  def _TalkToHandlerAsync( data,
+                           handler,
+                           method,
+                           timeout = _READ_TIMEOUT_SEC,
+                           payload = None ):
+    def _MakeRequest( data, handler, method, timeout, payload ):
       request_uri = _BuildUri( handler )
 
       if method == 'POST':
@@ -255,8 +243,7 @@ class BaseRequest:
           request_uri += ToBytes( f'?{ urlencode( payload ) }' )
 
         _logger.debug( 'GET %s (%s)\n%s', request_uri, payload, headers )
-      open_response = partial(
-        urlopen,
+      return urlopen(
         Request(
           ToUnicode( request_uri ),
           data = sent_data if data else None,
@@ -264,11 +251,14 @@ class BaseRequest:
           method = method ),
         timeout = max( _CONNECT_TIMEOUT_SEC, timeout ) )
 
-      if decode_response:
-        return _ReadJsonResponse( open_response )
-      return open_response()
 
-    return BaseRequest.Executor().submit( _MakeRequest )
+    return BaseRequest.Executor().submit(
+      _MakeRequest,
+      data,
+      handler,
+      method,
+      timeout,
+      payload )
 
 
   @staticmethod
@@ -402,12 +392,8 @@ def BuildRequestDataForLocation( file : str, line : int, column : int ):
 
 
 def _JsonFromFuture( future: _ResponseFuture ) -> object:
-  return _ReadJsonResponse( future.result )
-
-
-def _ReadJsonResponse( open_response: Callable[ [], HTTPResponse ] ) -> object:
   try:
-    response = open_response()
+    response = future.result()
   except HTTPError as error_response:
     try:
       if error_response.code != HTTP_SERVER_ERROR:

@@ -15,7 +15,6 @@
 # You should have received a copy of the GNU General Public License
 # along with YouCompleteMe.  If not, see <http://www.gnu.org/licenses/>.
 
-from collections.abc import Callable
 from typing import Protocol
 
 from ycm.client.base_request import BaseRequest, BuildRequestData
@@ -50,29 +49,14 @@ class MessagesPoll( BaseRequest ):
     super().__init__()
     self._request_data = BuildRequestData( buffer_number )
     self._response_future = None
-    self._on_response: Callable[ [ 'MessagesPoll' ], None ] | None = None
 
 
-  def Start(
-      self,
-      on_response: Callable[ [ 'MessagesPoll' ], None ] | None = None
-  ) -> None:
-    if self._response_future is not None:
-      return
-
-    if on_response is not None:
-      self._on_response = on_response
-    notify = self._on_response
+  def _SendRequest( self ):
     self._response_future = self.PostDataToHandlerAsync(
       self._request_data,
       'receive_messages',
-      timeout = TIMEOUT_SECONDS,
-      decode_response = notify is not None )
-
-    if notify is not None:
-      def OnDone( _future: object ) -> None:
-        notify( self )
-      self._response_future.add_done_callback( OnDone )
+      timeout = TIMEOUT_SECONDS )
+    return
 
 
   def Poll(
@@ -85,33 +69,23 @@ class MessagesPoll( BaseRequest ):
 
     if self._response_future is None:
       # First poll
-      self.Start()
+      self._SendRequest()
       return ( True, False )
 
     if not self._response_future.done():
       # Nothing yet...
       return ( True, False )
 
-    poll_again, messages_consumed = self.ConsumeResponse( message_handler )
+    response = self.HandleFuture( self._response_future,
+                                  display_message = False )
+    if response is None:
+      # Server returned an exception.
+      return ( False, False )
+
+    poll_again = _HandlePollResponse( response, message_handler )
     if poll_again:
-      self.Start()
+      self._SendRequest()
 
-    return ( poll_again, messages_consumed )
-
-
-  def ConsumeResponse(
-      self,
-      message_handler: MessageHandler
-  ) -> tuple[ bool, bool ]:
-    assert self._response_future is not None
-    response = self.HandleFuture(
-      self._response_future,
-      display_message = False,
-      response_is_decoded = self._on_response is not None )
-    poll_again = (
-      response is not None and _HandlePollResponse( response, message_handler )
-    )
-    self._response_future = None
     return (
       poll_again,
       isinstance( response, list ) and bool( response )

@@ -16,7 +16,6 @@
 # along with YouCompleteMe.  If not, see <http://www.gnu.org/licenses/>.
 
 import base64
-from functools import partial
 import json
 import logging
 import os
@@ -366,8 +365,7 @@ class YouCompleteMe:
     return self._server_popen.pid
 
 
-  def _ShutdownServer( self ) -> None:
-    self._message_poll_requests.clear()
+  def _ShutdownServer( self ):
     SendShutdownRequest()
 
 
@@ -766,44 +764,6 @@ class YouCompleteMe:
   ) -> None:
     self._message_poll_requests.clear()
     self.RegisterMessagePolls( buffer_numbers )
-
-
-  def StartMessagePollCallbacks( self ) -> bool:
-    schedule = getattr( vim, 'async_call', None )
-    if not callable( schedule ):
-      return False
-
-    if self.IsServerAlive() and self.IsServerReady():
-      for filetype, message_poll in self._message_poll_requests.items():
-        if message_poll is not None:
-          message_poll.Start(
-            partial( schedule, self._OnMessagePollResponse, filetype ) )
-
-    return True
-
-
-  def _OnMessagePollResponse(
-      self,
-      filetype: str,
-      message_poll: MessagesPoll
-  ) -> None:
-    if self._message_poll_requests.get( filetype ) is not message_poll:
-      return
-
-    if self.IsServerAlive():
-      poll_again, _ = message_poll.ConsumeResponse( self )
-      if self._message_poll_requests.get( filetype ) is not message_poll:
-        return
-      if poll_again:
-        message_poll.Start()
-      else:
-        self._message_poll_requests[ filetype ] = None
-    else:
-      self._message_poll_requests.clear()
-      self._work_done_progress.Clear()
-
-    vim.call( 'youcompleteme#ApplyWorkDoneProgress',
-              self._work_done_progress.Items() )
 
 
   def OnPeriodicTick( self ) -> dict[ str, object ]:
