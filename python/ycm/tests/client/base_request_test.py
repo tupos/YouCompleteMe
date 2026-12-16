@@ -127,6 +127,21 @@ class BaseRequestTest( TestCase ):
     )
 
 
+  def test_PostDataToHandlerAsyncCompletesWithDecodedResponse( self ) -> None:
+    response = _Response( b'true' )
+    with patch.object(
+        BaseRequest, 'server_location', 'http://127.0.0.1:12345/'
+    ), patch.object(
+        BaseRequest, 'hmac_secret', b'test secret'
+    ), patch(
+        'ycm.client.base_request.urlopen', return_value = response
+    ), patch( 'ycm.client.base_request._ValidateResponseObject' ):
+      future = BaseRequest.PostDataToHandlerAsync(
+        {}, 'receive_messages', decode_response = True )
+      self.assertIs( future.result(), True )
+      self.assertTrue( response.closed )
+
+
   def test_FailedSubmissionAllowsOperationToBeRetired( self ) -> None:
     cancellation_requests: list[ dict[ str, object ] ] = []
     manager = RequestOperationManager( cancellation_requests.append )

@@ -125,6 +125,10 @@ let s:RESOLVE_ON_DEMAND = 2
 let s:resolve_completions = s:RESOLVE_NONE
 
 function! s:StartMessagePoll()
+  if s:is_neovim && py3eval( 'ycm_state.StartMessagePollCallbacks()' )
+    return
+  endif
+
   if s:pollers.receive_messages.id < 0
     let s:pollers.receive_messages.id = timer_start(
           \ s:pollers.receive_messages.wait_milliseconds,
@@ -160,7 +164,7 @@ endfunction
 function! s:ReceiveMessages( timer_id )
   let tick_result = py3eval( 'ycm_state.OnPeriodicTick()' )
 
-  call s:ApplyWorkDoneProgress( tick_result.work_done_progress )
+  call youcompleteme#ApplyWorkDoneProgress( tick_result.work_done_progress )
 
   if tick_result.poll_again
     let s:pollers.receive_messages.id = timer_start(
@@ -207,7 +211,7 @@ function! s:TickWorkDoneProgress( timer_id ) abort
 endfunction
 
 
-function! s:ApplyWorkDoneProgress( progress ) abort
+function! youcompleteme#ApplyWorkDoneProgress( progress ) abort
   let was_empty = empty( s:work_done_progress )
   let s:work_done_progress = a:progress
 
@@ -228,7 +232,7 @@ endfunction
 
 
 function! s:UpdateWorkDoneProgress() abort
-  call s:ApplyWorkDoneProgress(
+  call youcompleteme#ApplyWorkDoneProgress(
         \ py3eval( 'ycm_state.GetWorkDoneProgress()' ) )
 endfunction
 
